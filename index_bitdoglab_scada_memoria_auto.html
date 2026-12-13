@@ -17,7 +17,7 @@
 <div class="grid">
 <div class="card"><div class="k">Peso medido</div><div class="v" id="weight">—</div><div class="unit">gramas</div></div>
 <div class="card"><div class="k">Animal identificado</div><div class="v" id="animal" style="font-size:24px">—</div><div class="unit">Última identificação RFID</div></div>
-<div class="card"><div class="k">Consumo</div><div class="v" id="consumption">—</div><div class="unit">gramas</div></div>
+<div class="card"><div class="k">Consumo</div><div class="v" id="consumption">—</div><div class="unit">ml</div></div>
 <div class="card"><div class="k">Sinal Wi-Fi</div><div class="v" id="rssi">—</div><div class="unit">dBm</div></div>
 </div>
 <div class="two"><div><div class="section">Tendência de peso</div><div class="card chartbox"><canvas id="trend"></canvas></div></div><div><div class="section">Comunicação e estado</div><div class="card"><div class="rows"><div class="rowitem"><span>Broker MQTT</span><b id="brokerState">OFFLINE</b></div><div class="rowitem"><span>Dispositivo</span><b id="deviceState">—</b></div><div class="rowitem"><span>Uptime</span><b id="uptime">—</b></div><div class="rowitem"><span>Último pacote</span><b id="age">—</b></div></div><div class="section">Comandos remotos</div><div class="actions"><button class="primary" onclick="sendCommand('cmd/led','on')">LED LIGAR</button><button onclick="sendCommand('cmd/led','off')">LED DESLIGAR</button><button class="primary" onclick="sendCommand('cmd/buzzer','on')">BUZZER LIGAR</button><button onclick="sendCommand('cmd/buzzer','off')">BUZZER DESLIGAR</button><button onclick="sendCommand('cmd/request','telemetry')">Solicitar leitura</button></div><p class="note alarm">Comandos são enviados pela internet. Use somente em bancada durante os testes.</p></div></div></div>
@@ -73,7 +73,70 @@ function connectBroker(){if(client){client.end(true)} if(!cfg.host){openConfig()
 function disconnectBroker(){if(client)client.end(true);client=null;setConn(false);log('Desconectado pelo operador.');}
 function sendCommand(suffix,value){if(!client||!client.connected){log('Comando não enviado: broker desconectado.');return}const topic=base()+'/'+suffix;client.publish(topic,value,{qos:1,retain:false},err=>log(err?'Falha no comando: '+err.message:'Comando enviado: '+topic+' = '+value));}
 function fmt(v,d=1){return v===null||v===undefined?'—':Number(v).toFixed(d).replace('.',',')}
-function handleMessage(topic,msg){lastPacket=Date.now();$('lastUpdate').textContent='Última atualização: '+new Date().toLocaleTimeString();$('age').textContent='agora';if(topic.endsWith('/status')){$('deviceState').textContent=msg.toUpperCase();return}let data;try{data=JSON.parse(msg)}catch(e){log('Payload inválido em '+topic);return}if(topic.endsWith('/telemetry')){if(data.weight_g!==null&&data.weight_g!==undefined){$('weight').textContent=fmt(data.weight_g);addPoint(data.weight_g)}$('animal').textContent=data.animal??'—';$('consumption').textContent=fmt(data.consumption_g);$('rssi').textContent=data.rssi_dbm??'—';$('uptime').textContent=data.uptime_s===undefined?'—':Math.floor(data.uptime_s/60)+' min';$('deviceState').textContent='ONLINE';log('Telemetria recebida.')}else if(topic.endsWith('/event')){log('EVENTO: '+msg)}}
+function handleMessage(topic,msg){
+  lastPacket=Date.now();
+  $('lastUpdate').textContent='Última atualização: '+new Date().toLocaleTimeString();
+  $('age').textContent='agora';
+
+  let data;
+  try{data=JSON.parse(msg)}catch(e){
+    if(topic.endsWith('/status')){
+      $('deviceState').textContent=msg.toUpperCase();
+      return;
+    }
+    log('Payload não JSON em '+topic+': '+msg);
+    return;
+  }
+
+  if(topic.endsWith('/status')){
+    $('deviceState').textContent=(data.status||'ONLINE').toString().toUpperCase();
+    log('Status do dispositivo: '+(data.status||'online'));
+    return;
+  }
+
+  if(topic.endsWith('/telemetry')){
+    const peso = data.peso_g ?? data.weight_g;
+    const animalAtivo = data.animal_ativo ?? data.animal;
+    if(peso!==undefined && peso!==null){
+      $('weight').textContent=fmt(peso);
+      addPoint(Number(peso));
+    }
+    if(animalAtivo){
+      $('animal').textContent=animalAtivo;
+    }
+
+    // O firmware envia o consumo diário em ml em campos individuais por animal.
+    let consumo = null;
+    if(animalAtivo){
+      const chave = 'consumo_'+String(animalAtivo).toLowerCase()+'_ml';
+      if(data[chave]!==undefined) consumo=data[chave];
+    }
+    if(consumo===null){
+      const candidatos=['consumo_bela_ml','consumo_pandora_ml','consumo_thor_ml'];
+      const valores=candidatos.filter(k=>data[k]!==undefined).map(k=>Number(data[k])||0);
+      if(valores.length) consumo=valores.reduce((a,b)=>a+b,0);
+    }
+    if(consumo!==null) $('consumption').textContent=fmt(consumo);
+
+    $('rssi').textContent=data.rssi_dbm!==undefined?data.rssi_dbm:'N/D';
+    $('uptime').textContent=data.uptime_s===undefined?'—':Math.floor(data.uptime_s/60)+' min';
+    $('deviceState').textContent='ONLINE';
+    log('Telemetria recebida: '+msg);
+  }else if(topic.endsWith('/event')){
+    if(data.animal){
+      $('animal').textContent=data.animal;
+    }
+    if(data.tipo==='consumo_registrado' && data.consumo_diario_ml!==undefined){
+      $('consumption').textContent=fmt(data.consumo_diario_ml);
+    }
+    if(data.tipo==='animal_identificado' && data.animal){
+      log('Animal identificado: '+data.animal);
+    }else{
+      log('EVENTO: '+msg);
+    }
+    $('deviceState').textContent='ONLINE';
+  }
+}
 function addPoint(v){const t=new Date().toLocaleTimeString();chart.data.labels.push(t);chart.data.datasets[0].data.push(v);if(chart.data.labels.length>30){chart.data.labels.shift();chart.data.datasets[0].data.shift()}chart.update('none')}
 chart=new Chart($('trend'),{type:'line',data:{labels:[],datasets:[{label:'Peso (g)',data:[],borderColor:'#25c685',backgroundColor:'#25c68522',fill:true,tension:.25,pointRadius:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#b8c8dc'}}},scales:{x:{ticks:{color:'#8ea1bb',maxTicksLimit:6},grid:{color:'#263852'}},y:{ticks:{color:'#8ea1bb'},grid:{color:'#263852'}}}}});
 if(loadSavedConfig()){connectBroker();}else{openConfig();}setInterval(()=>{if(lastPacket){$('age').textContent=Math.floor((Date.now()-lastPacket)/1000)+' s';if(Date.now()-lastPacket>20000)$('deviceState').textContent='SEM DADOS'}},2000);

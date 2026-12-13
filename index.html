@@ -5,178 +5,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BitDogLab SCADA | MQTT</title>
+
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <style>
 :root{
---bg:#0b1220;
---panel:#121d30;
---panel2:#18263d;
---line:#263852;
---txt:#e8eef8;
---muted:#8ea1bb;
---green:#25c685;
---red:#f36b76;
---amber:#f3b84b;
---blue:#62a7ff
+--bg:#0b1220;--panel:#121d30;--panel2:#18263d;--line:#263852;
+--txt:#e8eef8;--muted:#8ea1bb;--green:#25c685;--red:#f36b76;
+--amber:#f3b84b;--blue:#62a7ff
 }
 *{box-sizing:border-box}
-body{
-margin:0;
-background:var(--bg);
-color:var(--txt);
-font:15px system-ui,-apple-system,Segoe UI,sans-serif
-}
-header{
-display:flex;
-align-items:center;
-justify-content:space-between;
-padding:18px 24px;
-border-bottom:1px solid var(--line);
-background:#0e1728;
-position:sticky;
-top:0;
-z-index:3
-}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid var(--line);background:#0e1728;position:sticky;top:0;z-index:3}
 .brand{font-weight:800;letter-spacing:.08em}
 .brand span{color:var(--green)}
-.status{
-font-size:12px;
-padding:7px 11px;
-border-radius:30px;
-background:#263247;
-color:var(--muted)
-}
+.status{font-size:12px;padding:7px 11px;border-radius:30px;background:#263247;color:var(--muted)}
 .status.on{background:#123d32;color:#7ce4b9}
 .wrap{max-width:1250px;margin:auto;padding:22px}
-.toolbar{
-display:flex;
-gap:10px;
-align-items:center;
-flex-wrap:wrap;
-margin-bottom:18px
-}
-.toolbar button,.btn{
-border:1px solid var(--line);
-border-radius:9px;
-background:var(--panel2);
-color:var(--txt);
-padding:10px 14px;
-cursor:pointer
-}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.toolbar button,.btn{border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--txt);padding:10px 14px;cursor:pointer}
 .primary{background:#126b50!important;border-color:#198b68!important}
 .danger{background:#572630!important;border-color:#8a3947!important}
-.grid{
-display:grid;
-grid-template-columns:repeat(4,1fr);
-gap:14px
-}
-.card{
-background:var(--panel);
-border:1px solid var(--line);
-border-radius:14px;
-padding:17px;
-min-width:0
-}
-.k{
-font-size:12px;
-color:var(--muted);
-text-transform:uppercase;
-letter-spacing:.08em
-}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px;min-width:0}
+.k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
 .v{font-size:30px;font-weight:750;margin:7px 0}
 .unit{font-size:13px;color:var(--muted)}
-.section{
-margin:22px 0 12px;
-font-size:14px;
-color:#b8c8dc;
-text-transform:uppercase;
-letter-spacing:.1em
-}
-.two{
-display:grid;
-grid-template-columns:1.5fr 1fr;
-gap:14px
-}
+.section{margin:22px 0 12px;font-size:14px;color:#b8c8dc;text-transform:uppercase;letter-spacing:.1em}
+.two{display:grid;grid-template-columns:1.5fr 1fr;gap:14px}
 .chartbox{height:260px}
-.rows{
-display:grid;
-grid-template-columns:1fr 1fr;
-gap:10px
-}
-.rowitem{
-display:flex;
-justify-content:space-between;
-align-items:center;
-padding:12px;
-background:var(--panel2);
-border-radius:9px
-}
+.rows{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rowitem{display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--panel2);border-radius:9px}
 .muted{color:var(--muted);font-size:12px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.log{
-height:170px;
-overflow:auto;
-font:12px ui-monospace,monospace;
-color:#a9bdd5;
-background:#09101c;
-padding:12px;
-border-radius:9px;
-white-space:pre-wrap
-}
-.modal{
-position:fixed;
-inset:0;
-background:#000a;
-display:none;
-place-items:center;
-padding:18px;
-z-index:5
-}
+.log{height:170px;overflow:auto;font:12px ui-monospace,monospace;color:#a9bdd5;background:#09101c;padding:12px;border-radius:9px;white-space:pre-wrap}
+.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;padding:18px;z-index:5}
 .modal.show{display:grid}
-.dialog{
-max-width:560px;
-width:100%;
-background:var(--panel);
-border:1px solid var(--line);
-border-radius:16px;
-padding:22px
-}
-.formgrid{
-display:grid;
-grid-template-columns:1fr 1fr;
-gap:12px
-}
-.field{
-display:flex;
-flex-direction:column;
-gap:6px;
-margin:9px 0
-}
+.dialog{max-width:560px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{display:flex;flex-direction:column;gap:6px;margin:9px 0}
 .field label{font-size:12px;color:var(--muted)}
-input{
-background:#0a1423;
-border:1px solid var(--line);
-border-radius:8px;
-padding:11px;
-color:var(--txt);
-width:100%
-}
-.note{
-font-size:12px;
-color:var(--muted);
-line-height:1.5;
-margin-top:12px
-}
-.remember{
-display:flex;
-align-items:center;
-gap:9px;
-font-size:13px;
-color:var(--txt);
-margin-top:14px
-}
+input{background:#0a1423;border:1px solid var(--line);border-radius:8px;padding:11px;color:var(--txt);width:100%}
+.note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+.remember{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--txt);margin-top:14px}
 .alarm{color:var(--amber)}
 @media(max-width:850px){
 .grid{grid-template-columns:repeat(2,1fr)}
@@ -369,6 +241,7 @@ Ao marcar esta opção, os dados serão salvos no armazenamento local deste nave
 </div>
 
 <script>
+'use strict';
 
 let client=null;
 
@@ -382,7 +255,7 @@ pass:''
 };
 
 let lastPacket=0;
-let chart;
+let chart=null;
 
 const STORAGE_KEY='bitdoglab_scada_mqtt_config_v1';
 
@@ -391,17 +264,23 @@ const $=id=>document.getElementById(id);
 const base=()=>`bitdoglab/${cfg.device}`;
 
 function log(s){
-$('log').textContent=
+const el=$('log');
+if(!el)return;
+el.textContent=
 `[${new Date().toLocaleTimeString()}] ${s}\n`+
-$('log').textContent;
+el.textContent;
 }
 
 function openConfig(){
+
 for(const k of Object.keys(cfg)){
-$(k).value=cfg[k];
+const field=$(k);
+if(field)field.value=cfg[k];
 }
+
 $('remember').checked=false;
 $('modal').classList.add('show');
+
 }
 
 function closeConfig(){
@@ -430,7 +309,7 @@ return true;
 
 }catch(e){
 
-log('Não foi possível recuperar a configuração salva.');
+log('Não foi possível recuperar a configuração salva: '+e.message);
 
 return false;
 
@@ -442,6 +321,11 @@ function saveConfig(){
 
 for(const k of Object.keys(cfg)){
 cfg[k]=$(k).value.trim();
+}
+
+if(!cfg.host||!cfg.port||!cfg.path||!cfg.device||!cfg.user||!cfg.pass){
+log('Preencha host, porta, path, Device ID, usuário e senha.');
+return;
 }
 
 $('deviceTitle').textContent='Dispositivo: '+cfg.device;
@@ -459,7 +343,7 @@ log('Configuração salva neste dispositivo para as próximas visitas.');
 
 }catch(e){
 
-log('Não foi possível salvar neste navegador.');
+log('Não foi possível salvar neste navegador: '+e.message);
 
 }
 
@@ -472,14 +356,15 @@ log('Configuração mantida somente nesta sessão.');
 }
 
 closeConfig();
-
 connectBroker();
 
 }
 
 function forgetConfig(){
 
+try{
 localStorage.removeItem(STORAGE_KEY);
+}catch(e){}
 
 cfg={
 host:'',
@@ -521,6 +406,7 @@ function connectBroker(){
 
 if(client){
 client.end(true);
+client=null;
 }
 
 if(!cfg.host){
@@ -528,10 +414,23 @@ openConfig();
 return;
 }
 
-const url=
-`wss://${cfg.host}:${cfg.port}${cfg.path.startsWith('/')?cfg.path:'/'} ` .trim();
+if(typeof mqtt==='undefined'){
+
+log('Biblioteca MQTT não carregou. Verifique a conexão com a internet ou o bloqueio do CDN.');
+
+setConn(false);
+
+return;
+
+}
+
+const path=cfg.path.startsWith('/')?cfg.path:'/'+cfg.path;
+
+const url=`wss://${cfg.host}:${cfg.port}${path}`;
 
 log('Conectando em '+url);
+
+try{
 
 client=mqtt.connect(url,{
 
@@ -545,6 +444,16 @@ keepalive:30
 
 });
 
+}catch(e){
+
+log('Não foi possível iniciar a conexão MQTT: '+e.message);
+
+setConn(false);
+
+return;
+
+}
+
 client.on('connect',()=>{
 
 setConn(true);
@@ -555,7 +464,12 @@ client.subscribe([
 base()+'/status',
 base()+'/telemetry',
 base()+'/event'
-],{qos:0});
+],{qos:0},err=>{
+
+if(err)log('Falha ao assinar tópicos: '+err.message);
+else log('Inscrito nos tópicos de status, telemetria e eventos.');
+
+});
 
 });
 
@@ -571,11 +485,7 @@ setConn(false);
 
 });
 
-client.on('message',(topic,payload)=>{
-
-handleMessage(topic,payload.toString());
-
-});
+client.on('message',(topic,payload)=>handleMessage(topic,payload.toString()));
 
 }
 
@@ -583,9 +493,8 @@ function disconnectBroker(){
 
 if(client){
 client.end(true);
-}
-
 client=null;
+}
 
 setConn(false);
 
@@ -619,9 +528,9 @@ err?
 
 function fmt(v,d=1){
 
-return v===null||v===undefined?
-'—':
-Number(v).toFixed(d).replace('.',',');
+if(v===null||v===undefined||!Number.isFinite(Number(v)))return '—';
+
+return Number(v).toFixed(d).replace('.',',');
 
 }
 
@@ -688,24 +597,17 @@ addPoint(Number(peso));
 }
 
 if(animalAtivo){
-
 $('animal').textContent=animalAtivo;
-
 }
-
-/* CONSUMO INDIVIDUAL EM ML */
 
 let consumo=null;
 
 if(animalAtivo){
 
-const chave=
-'consumo_'+String(animalAtivo).toLowerCase()+'_ml';
+const chave='consumo_'+String(animalAtivo).toLowerCase()+'_ml';
 
 if(data[chave]!==undefined){
-
 consumo=data[chave];
-
 }
 
 }
@@ -723,17 +625,13 @@ const valores=candidatos
 .map(k=>Number(data[k])||0);
 
 if(valores.length){
-
 consumo=valores.reduce((a,b)=>a+b,0);
-
 }
 
 }
 
 if(consumo!==null){
-
 $('consumption').textContent=fmt(consumo);
-
 }
 
 $('rssi').textContent=
@@ -755,9 +653,7 @@ log('Telemetria recebida: '+msg);
 else if(topic.endsWith('/event')){
 
 if(data.animal){
-
 $('animal').textContent=data.animal;
-
 }
 
 if(
@@ -789,9 +685,11 @@ $('deviceState').textContent='ONLINE';
 
 }
 
-/* GRAFICO */
+/* ATUALIZAÇÃO DO GRÁFICO */
 
 function addPoint(v){
+
+if(!chart||!Number.isFinite(v))return;
 
 const t=new Date().toLocaleTimeString();
 
@@ -811,7 +709,21 @@ chart.update('none');
 
 }
 
-/* INICIALIZACAO DO GRAFICO */
+/* INICIALIZAÇÃO PROTEGIDA DO GRÁFICO */
+
+function initChart(){
+
+if(typeof Chart==='undefined'){
+
+chart=null;
+
+log('Biblioteca do gráfico indisponível. O painel continuará funcionando sem o gráfico.');
+
+return;
+
+}
+
+try{
 
 chart=new Chart($('trend'),{
 
@@ -824,17 +736,11 @@ labels:[],
 datasets:[{
 
 label:'Peso (g)',
-
 data:[],
-
 borderColor:'#25c685',
-
 backgroundColor:'#25c68522',
-
 fill:true,
-
 tension:.25,
-
 pointRadius:2
 
 }]
@@ -844,7 +750,6 @@ pointRadius:2
 options:{
 
 responsive:true,
-
 maintainAspectRatio:false,
 
 plugins:{
@@ -862,7 +767,6 @@ scales:{
 x:{
 
 ticks:{color:'#8ea1bb',maxTicksLimit:6},
-
 grid:{color:'#263852'}
 
 },
@@ -870,10 +774,7 @@ grid:{color:'#263852'}
 y:{
 
 ticks:{color:'#8ea1bb'},
-
 grid:{color:'#263852'}
-
-}
 
 }
 
@@ -883,19 +784,27 @@ grid:{color:'#263852'}
 
 });
 
-/* CONEXAO AUTOMATICA */
+}catch(e){
 
-if(loadSavedConfig()){
+chart=null;
 
-connectBroker();
-
-}else{
-
-openConfig();
+log('Falha ao iniciar o gráfico: '+e.message+'. O painel continuará funcionando.');
 
 }
 
-/* MONITORAMENTO DO TEMPO SEM PACOTES */
+}
+
+/* INICIALIZAÇÃO DO DASHBOARD */
+
+document.addEventListener('DOMContentLoaded',()=>{
+
+initChart();
+
+if(loadSavedConfig()){
+connectBroker();
+}else{
+openConfig();
+}
 
 setInterval(()=>{
 
@@ -905,14 +814,14 @@ $('age').textContent=
 Math.floor((Date.now()-lastPacket)/1000)+' s';
 
 if(Date.now()-lastPacket>20000){
-
 $('deviceState').textContent='SEM DADOS';
-
 }
 
 }
 
 },2000);
+
+});
 
 </script>
 

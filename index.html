@@ -84,7 +84,7 @@
 let client=null, cfg={host:'',port:'8084',path:'/mqtt',device:'bitdoglab-v6-01',user:'',pass:''}, lastPacket=0, chart;
 const STORAGE_KEY='bitdoglab_scada_mqtt_config_v1';
 const $=id=>document.getElementById(id); const base=()=>`bitdoglab/${cfg.device}`;
-function log(s){$('log').textContent=`[${new Date().toLocaleTimeString()}] ${s}\\n`+$('log').textContent;}
+function log(s){console.log(`[${new Date().toLocaleTimeString()}] ${s}`);}
 function openConfig(){for(const k of Object.keys(cfg))$(k).value=cfg[k];$('remember').checked=false;$('modal').classList.add('show')}
 function closeConfig(){$('modal').classList.remove('show')}
 function loadSavedConfig(){

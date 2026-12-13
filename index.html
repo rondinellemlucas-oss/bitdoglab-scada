@@ -75,6 +75,17 @@
   <p class="note">As metas são individuais e diárias. O consumo e o saldo restante são atualizados conforme os campos de telemetria recebidos do dispositivo.</p>
 </div>
 
+<div class="section">Histórico de ingestões</div>
+<div class="card">
+  <div class="table-wrap">
+    <table class="consumption-table" style="min-width:560px">
+      <thead><tr><th>Animal</th><th>Data</th><th>Horário</th><th>Consumo nesta ingestão</th><th>Total diário após ingestão</th></tr></thead>
+      <tbody id="drinkHistory"><tr><td colspan="5" class="muted">Aguardando registro de ingestão.</td></tr></tbody>
+    </table>
+  </div>
+  <p class="note">Cada linha representa um evento MQTT de consumo recebido pelo painel.</p>
+</div>
+
 <div class="two"><div><div class="section">Tendência de peso</div><div class="card chartbox"><canvas id="trend"></canvas></div></div><div><div class="section">Comunicação e estado</div><div class="card"><div class="rows"><div class="rowitem"><span>Broker MQTT</span><b id="brokerState">OFFLINE</b></div><div class="rowitem"><span>Dispositivo</span><b id="deviceState">—</b></div><div class="rowitem"><span>Uptime</span><b id="uptime">—</b></div><div class="rowitem"><span>Último pacote</span><b id="age">—</b></div></div></div></div></div>
 
 <p class="note">SCADA demonstrativo para prototipagem. Não é sistema de segurança funcional nem deve comandar máquinas ou processos críticos sem projeto, análise de risco, intertravamentos independentes e validação.</p>
@@ -84,7 +95,7 @@
 let client=null, cfg={host:'',port:'8084',path:'/mqtt',device:'bitdoglab-v6-01',user:'',pass:''}, lastPacket=0, chart;
 const STORAGE_KEY='bitdoglab_scada_mqtt_config_v1';
 const $=id=>document.getElementById(id); const base=()=>`bitdoglab/${cfg.device}`;
-function log(s){console.log(`[${new Date().toLocaleTimeString()}] ${s}`);}
+function log(s){const el=$('log');if(el){el.textContent=`[${new Date().toLocaleTimeString()}] ${s}\\n`+el.textContent;}else{console.info('[SCADA]',s);}}
 function openConfig(){for(const k of Object.keys(cfg))$(k).value=cfg[k];$('remember').checked=false;$('modal').classList.add('show')}
 function closeConfig(){$('modal').classList.remove('show')}
 function loadSavedConfig(){
@@ -166,6 +177,26 @@ function updateAnimalConsumption(data){
 }
 
 const lastDrink = { bela:{date:'—',time:'—'}, pandora:{date:'—',time:'—'}, thor:{date:'—',time:'—'} };
+function addDrinkHistory(animal,date,time,amount,dailyTotal){
+  const body=$('drinkHistory');
+  if(!body)return;
+  if(body.children.length===1 && body.textContent.includes('Aguardando'))body.innerHTML='';
+  const tr=document.createElement('tr');
+  const values=[String(animal).toUpperCase(),date,time,
+    amount===null?'Não informado':formatMl(amount)+' ml',
+    dailyTotal===null?'—':formatMl(dailyTotal)+' ml'];
+  values.forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.appendChild(td);});
+  body.prepend(tr);
+  while(body.children.length>100)body.removeChild(body.lastElementChild);
+}
+const lastEventDaily={bela:null,pandora:null,thor:null};
+function getEventAmount(data,previousDaily,currentDaily){
+  for(const field of ['consumo_ml','volume_ml','quantidade_ml','ml','consumo_evento_ml']){
+    if(data[field]!==undefined && data[field]!==null && Number.isFinite(Number(data[field])))return Math.max(0,Number(data[field]));
+  }
+  if(currentDaily!==null && previousDaily!==null)return Math.max(0,currentDaily-previousDaily);
+  return null;
+}
 function updateClock(){
   $('clock').textContent=new Date().toLocaleString('pt-BR');
 }
@@ -229,15 +260,18 @@ function handleMessage(topic,msg){
     $('deviceState').textContent='ONLINE';
     log('Telemetria recebida: '+msg);
   }else if(topic.endsWith('/event')){
-    if(data.animal){
-      $('animal').textContent=data.animal;
-    }
-    if(data.tipo==='consumo_registrado' && data.consumo_diario_ml!==undefined && data.animal){
+    if(data.animal)$('animal').textContent=data.animal;
+    if(data.tipo==='consumo_registrado' && data.animal){
       const animalKey=String(data.animal).toLowerCase();
       if(Object.prototype.hasOwnProperty.call(DAILY_GOALS,animalKey)){
-        animalConsumption[animalKey]=Math.max(0,Number(data.consumo_diario_ml)||0);
-        renderAnimalConsumption();
+        const previousDaily=lastEventDaily[animalKey];
+        const hasDaily=data.consumo_diario_ml!==undefined && data.consumo_diario_ml!==null && Number.isFinite(Number(data.consumo_diario_ml));
+        const currentDaily=hasDaily?Math.max(0,Number(data.consumo_diario_ml)):null;
+        const amount=getEventAmount(data,hasDaily?previousDaily:null,currentDaily);
+        if(hasDaily){animalConsumption[animalKey]=currentDaily;renderAnimalConsumption();lastEventDaily[animalKey]=currentDaily;}
         updateLastDrink(data.animal,data);
+        addDrinkHistory(data.animal,data.data||new Date().toLocaleDateString('pt-BR'),
+          data.hora||new Date().toLocaleTimeString('pt-BR'),amount,currentDaily);
       }
     }
     $('deviceState').textContent='ONLINE';
